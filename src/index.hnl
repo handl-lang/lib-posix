@@ -7,10 +7,14 @@
 --- existing `lib-fs` module is the reference implementation of the fs half.
 ---
 --- Effect discipline: `~[1]~>` marks every arrow that reaches the kernel
---- (syscall or libc wrapper). A failed call raises `err` naming the op and
---- the `strerror` text (the `lib-fs` convention: `"fs: <op>: <strerror>"`,
---- here `"posix: <op>: <strerror>"`), so success paths return plain values
---- and `-1`/NULL/errno never escape into handl code.
+--- (syscall or libc wrapper). The fs surface (`read_file`/`write_file`/
+--- `list_dir`/`stat`/`lstat`/`remove`/`rmdir`/`rename`/`mkdir`) returns
+--- `Result<v, {code, message}>` (`ok`/`err` from `lib-result`, P-014) —
+--- an expected failure is `err` whose `code` is the errno and whose
+--- `message` is `"<op>: <strerror>"`; contract violations still
+--- `error.raise`. The fd-level ops (`open`/`read`/`write`/…) still raise
+--- `err` naming the op and the `strerror` text — their Result migration
+--- is pending; `-1`/NULL/errno never escape into handl code either way.
 ---
 --- Constants are not exported as values; backends fix the linux/generic
 --- bitmasks. The ones the signatures refer to:
@@ -78,15 +82,19 @@ export fdatasync: Int ~>[1] Unit
 -- ---------------------------------------------------------------------------
 
 --- unlink(2): remove the directory entry `path` (file or symlink).
+--- Returns `Result<null, {code, message}>` (P-014).
 export unlink: String ~>[1] Unit
 
 --- rmdir(2): remove the empty directory `path`.
+--- Returns `Result<null, {code, message}>` (P-014).
 export rmdir: String ~>[1] Unit
 
 --- rename(2): move `src` to `dst`, replacing `dst` when permitted.
+--- Returns `Result<null, {code, message}>` (P-014).
 export rename: (String, String) ~>[1] Unit
 
 --- mkdir(2): create one directory level.
+--- Returns `Result<null, {code, message}>` (P-014).
 --- @param {mode} - permission bits (0755 = 493 is the common choice)
 export mkdir: (String, Int) ~>[1] Unit
 
@@ -95,12 +103,13 @@ export mkdir: (String, Int) ~>[1] Unit
 --- @returns {Bool - true iff every requested permission holds}
 export access: (String, Int) ~>[1] Bool
 
---- stat(2): follow symlinks; raise on failure (missing path is an error,
---- not a null — use the `is_*`/predicate conveniences for the soft read).
+--- stat(2): follow symlinks; `ok(Stat)` or `err({code, message})` on
+--- failure (missing path is an error, not a null — use the
+--- `is_*`/predicate conveniences for the soft read). P-014.
 export stat: String ~>[1] Stat
 
 --- lstat(2): like `stat` but report the symlink itself
---- (`is_symlink` true) instead of following it.
+--- (`is_symlink` true) instead of following it. Same Result contract.
 export lstat: String ~>[1] Stat
 
 --- fstat(2): `stat` record for an open `fd`.
@@ -144,16 +153,19 @@ export env_has: String ~>[1] Bool
 -- ---------------------------------------------------------------------------
 
 --- Read a whole file as Bytes (open + read loop + close).
+--- Returns `Result<Bytes, {code, message}>` (P-014).
 export read_file: String ~>[1] Bytes
 
 --- Write `data` (String or Bytes) to `path`, truncating/creating 0644.
---- @returns {Int - byte count written}
+--- Returns `Result<Int, {code, message}>` — `ok` carries the byte count
+--- (P-014).
 export write_file: (String, Value) ~>[1] Int
 
 --- access(path, F_OK) as a Bool.
 export path_exists: String ~>[1] Bool
 
 --- opendir/readdir/closedir collection with "." and ".." filtered.
+--- Returns `Result<List(String), {code, message}>` (P-014).
 export list_dir: String ~>[1] (List(String))
 
 --- stat-following predicates; a missing or wrong-kind path is false, not err.
@@ -161,6 +173,7 @@ export is_dir: String ~>[1] Bool
 export is_file: String ~>[1] Bool
 
 --- Handl-idiomatic spelling of `unlink` (lib-fs `remove`).
+--- Returns `Result<null, {code, message}>` (P-014).
 export remove: String ~>[1] Unit
 
 -- ---------------------------------------------------------------------------

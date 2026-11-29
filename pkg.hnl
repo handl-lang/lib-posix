@@ -7,4 +7,6 @@
   license: "MIT",
   keywords: ["posix", "fs", "fd", "contract", "stdlib"],
   homepage: "https://github.com/handl-lang/lib-posix",
+  -- contract-only: signatures + docs, no runtime surface to test.
+  test_coverage: "none",
 }
